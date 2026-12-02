@@ -1,0 +1,7 @@
+*.log
+*.state.json
+*.bak-*
+*.backups/
+__pycache__/
+.env
+kenari-mcp.env
