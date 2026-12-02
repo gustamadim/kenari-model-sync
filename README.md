@@ -20,7 +20,7 @@ The tool reads public catalog endpoints, so it works without a key for
 ## Install
 
 ```bash
-git clone https://github.com/gustamadim/kenari-model-sync.git
+git clone <this-repository-url>
 cd kenari-model-sync
 install -m 0755 kenari-model-sync kenari-full-refresh ~/.openclaw/workspace/tools/
 ```
