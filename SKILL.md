@@ -1,17 +1,17 @@
 ---
 name: kenari-model-sync
 version: 1.0.0
-description: Owner asks to sync kenari.id catalog (Kreator plan + free) into provider config and fix agent model refs. 4x daily change feed, weekly full refresh. Replace unavailable, move global default to cheaper/free (context-safe).
+description: Sync the kenari.id model catalog into OpenClaw's custom-kenari-id provider and repair agent model references. 4x daily change feed, weekly full refresh. Replaces unavailable models and moves the global default to a cheaper or free model only when the context window is safe.
 ---
 
 # Kenari Model Sync 🔄
 
-Sync the kenari.id model catalog into OpenClaw's `custom-kenari-id` provider and keep every agent's model references healthy.
+Sync the kenari.id model catalog into an OpenClaw `custom-kenari-id` provider and keep every agent's model references healthy. The tool is OpenClaw-specific: it writes OpenClaw config and repairs OpenClaw agent refs.
 
 ## When to Use
 
-- Owner asks to align the model list with kenari.id (Kreator plan + free tier)
-- Agent reports model_not_found / subscribers_only
+- The configured model list and the live kenari.id catalog disagree
+- An agent reports model_not_found / subscribers_only
 - Scheduled maintenance: 4x daily change feed, weekly full refresh
 - After a plan change or pricing update on kenari.id
 
@@ -23,7 +23,7 @@ Sync the kenari.id model catalog into OpenClaw's `custom-kenari-id` provider and
    - Refresh: contextWindow, maxTokens, reasoning, input modalities,
      compat.supportsTools, supportedReasoningEfforts, params.kenari_*, cost.*
    - Cost uses live USD/IDR rate from `/api/public/pricing`
-   - Provenance `kenari_plan` = owner's plan (Kreator) or "free"
+   - Provenance `kenari_plan` = the account's active plan name, or "free"
 
 2. **Agent model refs** `agents.defaults.model` + `agents.entries.<id>.model`
    - Replace unavailable primary/fallback refs with next-best tool-capable model
@@ -33,7 +33,7 @@ Sync the kenari.id model catalog into OpenClaw's `custom-kenari-id` provider and
 
 ## Swapping a retired model id
 
-When the owner reports a model removed upstream and names its replacement:
+When the operator reports a model removed upstream and names its replacement:
 
 1. Enumerate every occurrence before editing — walk `~/.openclaw/openclaw.json` and print each JSON path whose string contains the old id: `agents.defaults.model.primary`, `agents.defaults.utilityModel.fallbacks`, every `agents.entries.<id>.model.fallbacks`, plus the catalog entry.
 2. Back up the whole config at mode 0600: `cp -p ~/.openclaw/openclaw.json ~/.openclaw/openclaw.json.pre-<model>-$(date +%Y%m%d-%H%M%S)`.
@@ -41,7 +41,7 @@ When the owner reports a model removed upstream and names its replacement:
 4. Prove the swap in three layers, because each catches a different failure. Config: `openclaw config validate`, `curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:18789/readyz` returns 200, and `journalctl --user -u openclaw-gateway --since '5 minutes ago' | grep 'hot reload applied'` names the changed paths. Refs: collect every primary/fallback string in `agents` and subtract the live `/v1/models` ids, so a ref left pointing at a pruned id shows as non-empty. Runtime: spawn one collector subagent on a changed agent and confirm the spawn result's `resolvedModel` is the new id and the run returns a reply; validate/readyz alone never show that the model answers.
 
 When the `openclaw` config helper refuses with an inference error during this swap, the default model it routes through is the dead id you are removing; stop retrying it and write the config file directly with a temp file plus `os.replace`, then run the three checks above — the gateway's file watcher applies the change as a hot reload.
-5. Repeat on the other host only after the owner approves that host, since a channel agent's primary changes that channel's behaviour.
+5. Repeat on the other host only after the operator approves that host, since a channel agent's primary changes that channel's behaviour.
 
 ## Prove a model before assigning it
 
@@ -80,10 +80,11 @@ Location: `/home/<user>/.openclaw/workspace/tools/kenari-model-sync` (executable
 
 ### Flags
 
-- `--plan NAME` — **sebutkan eksplisit di setiap run** (env `KENARI_PLAN`). Default internal
-  `Kreator` hanya warisan dan **tidak boleh diandalkan**: akun bisa turun/naik plan tanpa
-  perubahan config. Verifikasi plan aktif lewat MCP `kenari_quota` sebelum sync, lalu pakai
-  plan itu. Ambil plan dari `kenari_quota` sebelum run; cron memakai plan yang sama.
+- `--plan NAME` — **pass it explicitly on every run** (env `KENARI_PLAN`). The
+  internal default (`Kreator`) is legacy and **must not be relied on**: an account
+  can change plan while the config stays the same. Read the active plan from
+  `kenari_quota` (or the dashboard) before syncing, then pass that name. Cron jobs
+  must pin the same plan.
 - `--dry-run` → validates patches, prints change list, exits 0
 - `--json` → machine output
 - `--force` → allow context shrink on cheaper moves
@@ -128,18 +129,18 @@ Relay rules: if output is NO_REPLY reply exactly NO_REPLY; if sync applied reply
 
 Verify: `openclaw cron list | grep -i kenari` (schedule, next run, delivery target) and `openclaw cron get <job-id>` (check `delivery.to`).
 
-## Shared Skill with claw@.75 (msi-server)
+## Aligning multiple gateways
 
-The skill + script must be byte-identical on both gateways. Automations are per-gateway — copying files does not copy jobs, so create both cron jobs on .75 separately (same commands as Automation Setup, run over SSH; .75 has Discord + WhatsApp channels, so `--channel whatsapp --to` is mandatory there).
+When the same skill runs on more than one gateway, the script and `SKILL.md` must be byte-identical. Automations are per gateway: copying files does not copy jobs, so create the jobs separately on each host. On a gateway with more than one channel configured, `--announce` requires an explicit `--channel` and `--to`.
 
-Wait for owner approval before writing to .75. If an OpenClaw update is running, hold the write until its systemd update unit is gone and gateway `active` plus `/readyz` 200 hold on two checks 20 seconds apart; monitor read-only meanwhile and report the safe state before writing.
+Get operator approval before writing to another host. If an OpenClaw update is running there, hold the write until its systemd update unit is gone and the gateway is `active` with `/readyz` returning 200 on two checks 20 seconds apart; monitor read-only meanwhile and report the safe state before writing.
 
 Align by copying the verified source, never by hand-patching the destination: diff the destination against the source first so only intended fixes travel, back up the destination with a timestamp, copy, then compare sha256 on both hosts.
 
 ```bash
 # From <host>: diff, back up, copy the verified script + skill
-ssh <user>@<host> 'cat /home/<user>/.openclaw/workspace/tools/kenari-model-sync' > /tmp/kenari-model-sync.75
-diff -u /tmp/kenari-model-sync.75 /home/<user>/.openclaw/workspace/tools/kenari-model-sync
+ssh <user>@<host> 'cat /home/<user>/.openclaw/workspace/tools/kenari-model-sync' > /tmp/kenari-model-sync.remote
+diff -u /tmp/kenari-model-sync.remote /home/<user>/.openclaw/workspace/tools/kenari-model-sync
 ssh <user>@<host> "cp -p /home/<user>/.openclaw/workspace/tools/kenari-model-sync /home/<user>/.openclaw/workspace/tools/kenari-model-sync.pre-align-\$(date +%Y%m%d-%H%M%S)"
 scp /home/<user>/.openclaw/workspace/tools/kenari-model-sync <user>@<host>:.openclaw/workspace/tools/
 ssh <user>@<host> 'chmod +x .openclaw/workspace/tools/kenari-model-sync'
@@ -149,8 +150,8 @@ scp -r ~/.openclaw/skills/kenari-model-sync <user>@<host>:.openclaw/skills/
 
 # Bootstrap a fresh gateway: check coverage, review pending diffs, then apply
 ssh <user>@<host> '/home/<user>/.openclaw/workspace/tools/kenari-model-sync status'
-ssh <user>@<host> '/home/<user>/.openclaw/workspace/tools/kenari-model-sync full --dry-run'  # review the change list first
-ssh <user>@<host> '/home/<user>/.openclaw/workspace/tools/kenari-model-sync full --force'   # apply + fix agent refs
+ssh <user>@<host> '/home/<user>/.openclaw/workspace/tools/kenari-model-sync full --dry-run --plan <PLAN>'  # review the change list first
+ssh <user>@<host> '/home/<user>/.openclaw/workspace/tools/kenari-model-sync full --force --plan <PLAN>'   # apply + fix agent refs
 ```
 
 Verify on both gateways: `status` shows `covered == in_config`, and `cron list | grep -i kenari` shows both jobs with the right schedule and delivery target.
@@ -171,7 +172,7 @@ cd /home/<user>/.openclaw/workspace/tools
 
 ## Critical Rules Learned
 
-1. **Provenance = owner's plan, not cheapest plan** — the catalog loop over `/api/plans` records the cheapest tier. Must override with owner's plan (Kreator) so `kenari_plan` reads correctly.
+1. **Provenance = the account's plan, not the cheapest tier** — the catalog loop over `/api/plans` records the cheapest plan name. Override it with the account's actual plan (read it from `kenari_quota` or the dashboard), or `kenari_plan` reads wrong.
 
 2. **Cheaper moves only for global default** — the first version collapsed all 10 agents to one free model. Restrict auto-move to `agents.defaults.model.primary`; specialist agents only get unavailable-ref fixes.
 
@@ -191,13 +192,13 @@ cd /home/<user>/.openclaw/workspace/tools
 
 10. **Bootstrap fresh gateways with dry-run** — on a gateway whose config has few models, `status` shows the gap (`in_config` far below `covered`); review `full --dry-run` output before `full --force` so the mass add is expected, not a surprise.
 
-11. **Filter free models by reasoning level before assignment** — when the owner sets a reasoning default (e.g. medium), shortlist only free models whose `compat.supportedReasoningEfforts` contains it (5 of 23 qualified for medium); map roles onto that shortlist and give every agent two fallback models from the same set so failover keeps the level.
+11. **Filter free models by reasoning level before assignment** — when the operator sets a reasoning default (e.g. medium), shortlist only free models whose `compat.supportedReasoningEfforts` contains it (5 of 23 qualified for medium); map roles onto that shortlist and give every agent two fallback models from the same set so failover keeps the level.
 
 12. **Cap agents per rate-limited model** — assign at most 3 agents to a 25-RPM free model and exactly 1 agent to a 5-RPM model; a single chatty agent can saturate 5 RPM on its own (observed 3× 429 in 3 minutes), so let the two-model fallback chain absorb overflow instead of sharing the tight model.
 
 13. **Pick the balanced model as global default** — the default serves every parallel agent, so prefer the most balanced candidate (multimodal + solid tools + moderate context) over the strongest single-dimension one; cross-check the pick against external evidence before switching.
 
-14. **Free-only research via owner-relayed browser prompts** — when the owner restricts evidence gathering to free paths, run the internal pass with free tools only, then write copy-paste prompts (one per external provider, in the owner's language) for the owner to relay via browser; ingest the returned files and cross-check them against the internal brief before proposing assignments.
+14. **Free-only research via operator-relayed browser prompts** — when the operator restricts evidence gathering to free paths, run the internal pass with free tools only, then write copy-paste prompts (one per external provider, in the operator's language) for the operator to relay via browser; ingest the returned files and cross-check them against the internal brief before proposing assignments.
 
 ## Verification Steps
 
@@ -219,7 +220,7 @@ openclaw config get agents --json | jq '.entries[] | .model.primary'
 | `ERROR: verify failed: X.maxTokens` | OpenClaw clamps `maxTokens` to `contextWindow` on write; cap desired maxTokens at live `context_length` in `new_entry`, `apply_entry`, and `capability_diffs` before patching, then re-run the command — the same command must return `NO_REPLY` |
 | `AttributeError: 'str' object has no attribute 'get'` in `sync_agents` | Normalize a string `agents.defaults.model` to `{"primary": ref}` and a non-dict `defaults` to `{}` before calling `fix_slot`, and append `agents.defaults.model: normalized ref -> {primary}` to `changes` so the dict form is validated and persists on write |
 | All agents moved to same free model | Restrict cheaper move to global default (rule 2) |
-| `plan_by_model` shows the cheapest tier, not the account plan | Build coverage map from owner's plan scope (rule 1) |
+| `plan_by_model` shows the cheapest tier, not the account plan | Build the coverage map from the account's plan scope (rule 1) |
 | Rate mismatch | Fetch live `usd_idr_rate` from `/api/public/pricing` |
 | 4× daily runs NO_REPLY but models stale | Check change feed `since` cursor; force full if needed |
 

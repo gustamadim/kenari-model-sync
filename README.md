@@ -5,6 +5,13 @@ Keep the `custom-kenari-id` provider in OpenClaw aligned with the live
 models that left it, refresh capability and price fields, and repair agent model
 references.
 
+## Compatibility
+
+OpenClaw only, today. The catalog and pricing logic is provider-agnostic, but the
+writer targets OpenClaw config (`openclaw config patch`) and the reference repair
+walks `agents.*.model`. Other harnesses would need their own writer; there is no
+export mode yet.
+
 ## Requirements
 
 | Requirement | Notes |
