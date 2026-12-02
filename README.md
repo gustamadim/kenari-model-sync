@@ -5,6 +5,33 @@ Keep the `custom-kenari-id` provider in OpenClaw aligned with the live
 models that left it, refresh capability and price fields, and repair agent model
 references.
 
+## Requirements
+
+| Requirement | Notes |
+|---|---|
+| Python 3.10+ | Standard library only — no `pip install` step |
+| OpenClaw CLI | Must be on `PATH`; the tool calls `openclaw config get/patch` |
+| A kenari.id account | An API key, either in `KENARI_API_KEY` or `~/.openclaw/kenari-mcp.env` |
+| Write access to `openclaw.json` | The tool backs up the config before each mutation |
+
+The tool reads public catalog endpoints, so it works without a key for
+`status` and `--dry-run`. A key is only needed for authenticated endpoints.
+
+## Install
+
+```bash
+git clone https://github.com/gustamadim/kenari-model-sync.git
+cd kenari-model-sync
+install -m 0755 kenari-model-sync kenari-full-refresh ~/.openclaw/workspace/tools/
+```
+
+Then copy `SKILL.md` into your skills directory if you want an agent to run it:
+
+```bash
+mkdir -p ~/.openclaw/skills/kenari-model-sync
+cp SKILL.md ~/.openclaw/skills/kenari-model-sync/SKILL.md
+```
+
 ## Files
 
 | File | Purpose |
