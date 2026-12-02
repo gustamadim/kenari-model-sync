@@ -20,8 +20,8 @@ default (`Kreator`) is legacy and must not be relied on. Check the active plan
 first (MCP tool `kenari_quota`, or the kenari dashboard), then pass it:
 
 ```bash
-KENARI_PLAN=Indie ./kenari-full-refresh --dry-run
-KENARI_PLAN=Indie ./kenari-full-refresh
+KENARI_PLAN=<PLAN> ./kenari-full-refresh --dry-run
+KENARI_PLAN=<PLAN> ./kenari-full-refresh
 ```
 
 `kenari-full-refresh` refuses to run without `KENARI_PLAN`. Direct runs of
@@ -31,16 +31,16 @@ KENARI_PLAN=Indie ./kenari-full-refresh
 
 ```bash
 # Incremental, 4x daily from the change feed (writes only on real changes)
-./kenari-model-sync changes --plan Indie
+./kenari-model-sync changes --plan <PLAN>
 
 # Full reconcile (weekly), with removals and agent-ref repair
-./kenari-model-sync full --force --plan Indie
+./kenari-model-sync full --force --plan <PLAN>
 
 # Coverage summary, no writes
-./kenari-model-sync status --plan Indie --json
+./kenari-model-sync status --plan <PLAN> --json
 
 # Validate without writing
-./kenari-model-sync full --plan Indie --dry-run
+./kenari-model-sync full --plan <PLAN> --dry-run
 ```
 
 Flags: `--plan NAME`, `--dry-run`, `--json`, `--force`.
@@ -79,11 +79,11 @@ All public. The API key is read from `KENARI_API_KEY` or
 openclaw cron add --name kenari-model-sync-changes \
   --cron "0 7,12,17,22 * * *" --tz Asia/Jakarta \
   --session current --tools exec --timeout-seconds 900 \
-  --message '/usr/bin/python3 /home/<user>/.openclaw/workspace/tools/kenari-model-sync changes --plan Indie'
+  --message '/usr/bin/python3 /home/<user>/.openclaw/workspace/tools/kenari-model-sync changes --plan <PLAN>'
 ```
 
-Use `--plan Indie` (or whatever `kenari_quota` reports) in every job.
+Use `--plan <PLAN>` (whatever `kenari_quota` reports) in every job.
 
 ## License
 
-Private operator tooling. No warranty.
+MIT — see [LICENSE](LICENSE).

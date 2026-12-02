@@ -83,7 +83,7 @@ Location: `/home/<user>/.openclaw/workspace/tools/kenari-model-sync` (executable
 - `--plan NAME` — **sebutkan eksplisit di setiap run** (env `KENARI_PLAN`). Default internal
   `Kreator` hanya warisan dan **tidak boleh diandalkan**: akun bisa turun/naik plan tanpa
   perubahan config. Verifikasi plan aktif lewat MCP `kenari_quota` sebelum sync, lalu pakai
-  plan itu. Per 2026-12-02 plan akun = `Indie`; cron sudah dipin `--plan Indie`.
+  plan itu. Ambil plan dari `kenari_quota` sebelum run; cron memakai plan yang sama.
 - `--dry-run` → validates patches, prints change list, exits 0
 - `--json` → machine output
 - `--force` → allow context shrink on cheaper moves
@@ -171,7 +171,7 @@ cd /home/<user>/.openclaw/workspace/tools
 
 ## Critical Rules Learned
 
-1. **Provenance = owner's plan, not cheapest plan** — the catalog loop over `/api/plans` records the cheapest plan name (Indie). Must override with owner's plan (Kreator) so `kenari_plan` reads correctly.
+1. **Provenance = owner's plan, not cheapest plan** — the catalog loop over `/api/plans` records the cheapest tier. Must override with owner's plan (Kreator) so `kenari_plan` reads correctly.
 
 2. **Cheaper moves only for global default** — the first version collapsed all 10 agents to one free model. Restrict auto-move to `agents.defaults.model.primary`; specialist agents only get unavailable-ref fixes.
 
@@ -219,7 +219,7 @@ openclaw config get agents --json | jq '.entries[] | .model.primary'
 | `ERROR: verify failed: X.maxTokens` | OpenClaw clamps `maxTokens` to `contextWindow` on write; cap desired maxTokens at live `context_length` in `new_entry`, `apply_entry`, and `capability_diffs` before patching, then re-run the command — the same command must return `NO_REPLY` |
 | `AttributeError: 'str' object has no attribute 'get'` in `sync_agents` | Normalize a string `agents.defaults.model` to `{"primary": ref}` and a non-dict `defaults` to `{}` before calling `fix_slot`, and append `agents.defaults.model: normalized ref -> {primary}` to `changes` so the dict form is validated and persists on write |
 | All agents moved to same free model | Restrict cheaper move to global default (rule 2) |
-| `plan_by_model` shows Indie not Kreator | Build coverage map from owner's plan scope (rule 1) |
+| `plan_by_model` shows the cheapest tier, not the account plan | Build coverage map from owner's plan scope (rule 1) |
 | Rate mismatch | Fetch live `usd_idr_rate` from `/api/public/pricing` |
 | 4× daily runs NO_REPLY but models stale | Check change feed `since` cursor; force full if needed |
 

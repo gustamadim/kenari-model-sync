@@ -5,13 +5,13 @@
 # without the config changing, and a stale default silently retags every model.
 # Verify the active plan first (MCP tool `kenari_quota`), then pass it here.
 #
-#   KENARI_PLAN=Indie ./kenari-full-refresh
-#   KENARI_PLAN=Indie ./kenari-full-refresh --dry-run
+#   KENARI_PLAN=<PLAN> ./kenari-full-refresh
+#   KENARI_PLAN=<PLAN> ./kenari-full-refresh --dry-run
 set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLAN="${KENARI_PLAN:-}"
 if [[ -z "$PLAN" ]]; then
-  echo "ERROR: KENARI_PLAN is required (example: KENARI_PLAN=Indie $0)" >&2
+  echo "ERROR: KENARI_PLAN is required (example: KENARI_PLAN=<PLAN> $0)" >&2
   exit 2
 fi
 exec /usr/bin/python3 "$DIR/kenari-model-sync" full --force --plan "$PLAN" "$@"
